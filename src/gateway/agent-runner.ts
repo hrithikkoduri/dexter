@@ -1,5 +1,5 @@
 import { Agent } from '../agent/agent.js';
-import { InMemoryChatHistory } from '../utils/in-memory-chat-history.js';
+import { InMemoryChatHistory, type TurnToolCall } from '../utils/in-memory-chat-history.js';
 import { createMessageQueue, type MessageQueue, type QueuePriority } from '../utils/message-queue.js';
 import { HEARTBEAT_OK_TOKEN } from './heartbeat/suppression.js';
 import type { AgentEvent } from '../agent/types.js';
@@ -75,6 +75,7 @@ export async function runAgentForMessage(req: AgentRunRequest): Promise<string> 
   const isolated = req.isolatedSession ?? false;
   const session = isolated ? null : getSession(req.sessionKey, req.model);
   let finalAnswer = '';
+  let finalToolCalls: TurnToolCall[] = [];
 
   const run = async () => {
     if (session) {
@@ -97,6 +98,7 @@ export async function runAgentForMessage(req: AgentRunRequest): Promise<string> 
       await req.onEvent?.(event);
       if (event.type === 'done') {
         finalAnswer = event.answer;
+        finalToolCalls = event.toolCalls;
       }
     }
 
@@ -121,12 +123,13 @@ export async function runAgentForMessage(req: AgentRunRequest): Promise<string> 
         await req.onEvent?.(event);
         if (event.type === 'done') {
           finalAnswer = event.answer;
+          finalToolCalls = event.toolCalls;
         }
       }
     }
 
     if (finalAnswer && session) {
-      await session.history.saveAnswer(finalAnswer);
+      await session.history.saveAnswer(finalAnswer, finalToolCalls);
     }
 
     // Prune HEARTBEAT_OK turns to avoid context pollution

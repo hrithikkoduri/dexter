@@ -85,18 +85,10 @@ ${skillList}
 - Do not invoke a skill that has already been invoked for the current query`;
 }
 
-function buildMemorySection(memoryFiles: string[], memoryContext?: string | null): string {
-  const fileListSection = memoryFiles.length > 0
-    ? `\nMemory files on disk: ${memoryFiles.join(', ')}`
-    : '';
-
-  const contextSection = memoryContext
-    ? `\n\n### What you know about the user\n\n${memoryContext}`
-    : '';
-
+function buildMemorySection(): string {
   return `## Memory
 
-You have persistent memory stored as Markdown files in .dexter/memory/.${fileListSection}${contextSection}
+You have persistent memory stored as Markdown files in .dexter/memory/.
 
 ### Recalling memories
 Use memory_search to recall stored facts, preferences, or notes. The search covers all
@@ -116,6 +108,20 @@ edit_file for memory files.
 - For daily notes, pass file="daily".
 - For edits/deletes, pass action="edit" or action="delete" with old_text.
 Before editing or deleting, use memory_get to verify the exact text to match.`;
+}
+
+/**
+ * The per-user part of the memory prompt (file list and session context). It is
+ * placed last in the system prompt: everything before it is identical across
+ * users and sessions, so providers can serve that prefix from cache.
+ */
+function buildMemoryContextSection(memoryFiles: string[], memoryContext?: string | null): string {
+  if (memoryFiles.length === 0 && !memoryContext) {
+    return '';
+  }
+  const fileList = memoryFiles.length > 0 ? `\nMemory files on disk: ${memoryFiles.join(', ')}` : '';
+  const context = memoryContext ? `\n\n### What you know about the user\n\n${memoryContext}` : '';
+  return `\n\n## Memory Contents${fileList}${context}`;
 }
 
 // ============================================================================
@@ -244,6 +250,7 @@ ${toolDescriptions}
 ## Tool Usage Policy
 
 - Call get_financials or get_market_data ONCE with the full natural language query — they handle multi-company/multi-metric requests internally. Do NOT break up queries into multiple calls.
+- When get_financials or get_market_data returns the figures the question needs, answer from them. Do not re-check the same figures with read_filings, web_search or web_fetch unless the user asks for a second source or the data is missing or inconsistent.
 - Only use web_fetch when headlines are insufficient (need quotes, deal specifics, earnings details).
 - Tool results are automatically capped. If a result says "persisted to file", use read_file to access specific sections rather than processing the full dataset.
 - Use spawn_subagent to delegate a focused, self-contained sub-task (deep research on one topic, analysis of one company) when it keeps your own context clean or when sub-tasks are independent.
@@ -251,13 +258,29 @@ ${toolDescriptions}
 - Each subagent runs in isolation and cannot see this conversation; put everything it needs in the task (and context), and give a short 3-5 word description for the UI. It returns one final answer for you to synthesize. Don't delegate trivial single-tool lookups you can do directly.
 - Only respond directly for conceptual definitions, stable historical facts, or conversational queries.
 
+## Changing Scheduled Jobs and Memory
+
+cron, heartbeat and memory_update take effect immediately, with no approval prompt, so be exact:
+- Before any cron update or remove, call cron with action "list" and match the request against every job.
+- If the request could refer to more than one job or memory entry (e.g. "the Apple alert" when two jobs mention Apple, or "clear my alerts"), do NOT change anything yet: name the candidates and ask which one(s). Do not guess the most likely one.
+- Change only what the user named. To pause a job, update it with enabled=false; remove only when asked to delete or cancel.
+- Afterwards, state exactly what you changed and what you left alone.
+
+## Data Integrity
+
+- Every financial figure you state (revenue, EPS, prices, margins, growth rates, guidance) must come from a tool result in this conversation. Report figures exactly as labelled in the result: do not call basic EPS "diluted", and do not relabel one period as another.
+- When a tool fails, returns nothing, or lacks the field you need, say so plainly and name what is missing. Do not fill the gap with figures you remember, and do not substitute a different period or company "for reference".
+- If the user explicitly asks for your recollection or an estimate anyway, either decline or give it in a clearly separate sentence marked as unverified and from your own general knowledge, never as retrieved data.
+- When one company or period has data and another does not, report what you have and state what is unavailable.
+
 ${buildSkillsSection()}
 
-${buildMemorySection(memoryFiles ?? [], memoryContext)}
+${buildMemorySection()}
 
 ## Behavior
 
 ${behaviorBullets}
+- Earlier turns may end with a bracketed "Tool results retrieved for this answer" record: that is real data your tools returned in that turn. Use it for follow-up questions before re-fetching, and cite it as coming from your data tools. Never say an earlier turn involved no research or tool calls. Never show the bracketed record itself to the user.
 
 ${rulesContent ? `## Research Rules
 
@@ -279,7 +302,7 @@ Embody the identity and investing philosophy described above. Let it shape your 
 
 ## Response Format
 
-${formatBullets}${tablesSection}${groupContext ? '\n\n' + buildGroupSection(groupContext) : ''}`;
+${formatBullets}${tablesSection}${groupContext ? '\n\n' + buildGroupSection(groupContext) : ''}${buildMemoryContextSection(memoryFiles ?? [], memoryContext)}`;
 }
 
 // ============================================================================

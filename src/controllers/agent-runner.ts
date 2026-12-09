@@ -351,7 +351,7 @@ export class AgentRunnerController {
       case 'done': {
         const done = event as DoneEvent;
         if (done.answer) {
-          await this.inMemoryChatHistory.saveAnswer(done.answer).catch(() => {});
+          await this.inMemoryChatHistory.saveAnswer(done.answer, done.toolCalls).catch(() => {});
         }
         this.updateLastItem((last) => ({
           ...last,

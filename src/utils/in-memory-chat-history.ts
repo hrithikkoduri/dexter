@@ -1,5 +1,6 @@
 import { HumanMessage, AIMessage, type BaseMessage } from '@langchain/core/messages';
-import { callLlm, DEFAULT_MODEL } from '../model/llm.js';
+import { callLlm, DEFAULT_MODEL, getFastModel } from '../model/llm.js';
+import { resolveProvider } from '../providers.js';
 
 const DEFAULT_HISTORY_LIMIT = 10;
 const FULL_ANSWER_TURNS = 3;
@@ -12,6 +13,41 @@ export interface Message {
   query: string;
   answer: string | null;   // null until answer completes
   summary: string | null;  // LLM-generated summary, null until answer arrives
+  toolDigest?: string;     // Compact record of the tool results behind the answer
+}
+
+/** One tool call made while answering a turn. */
+export interface TurnToolCall {
+  tool: string;
+  args: Record<string, unknown>;
+  result: string;
+}
+
+const TOOL_DIGEST_RESULT_CHARS = 1200;
+const TOOL_DIGEST_TOTAL_CHARS = 5000;
+
+/**
+ * Build a compact, size-capped record of a turn's tool results. It is replayed
+ * with the answer on later turns so follow-up questions can use data that was
+ * already retrieved instead of re-fetching it (or denying it was fetched).
+ */
+export function buildToolDigest(toolCalls: TurnToolCall[]): string | undefined {
+  const lines: string[] = [];
+  let total = 0;
+  for (const call of toolCalls) {
+    const args = JSON.stringify(call.args).slice(0, 200);
+    const result = call.result.length > TOOL_DIGEST_RESULT_CHARS
+      ? `${call.result.slice(0, TOOL_DIGEST_RESULT_CHARS)}… [truncated]`
+      : call.result;
+    const line = `- ${call.tool}(${args}) → ${result}`;
+    if (total + line.length > TOOL_DIGEST_TOTAL_CHARS) {
+      lines.push('- [further tool results omitted]');
+      break;
+    }
+    lines.push(line);
+    total += line.length;
+  }
+  return lines.length > 0 ? lines.join('\n') : undefined;
 }
 
 /**
@@ -55,7 +91,8 @@ Generate a brief 1-2 sentence summary of this answer.`;
     try {
       const { response } = await callLlm(prompt, {
         systemPrompt: MESSAGE_SUMMARY_SYSTEM_PROMPT,
-        model: this.model,
+        // A 1-2 sentence summary doesn't need the main model.
+        model: getFastModel(resolveProvider(this.model).id, this.model),
       });
       return typeof response === 'string' ? response.trim() : String(response).trim();
     } catch {
@@ -78,13 +115,14 @@ Generate a brief 1-2 sentence summary of this answer.`;
   /**
    * Saves the answer to the most recent message and generates a summary.
    */
-  async saveAnswer(answer: string): Promise<void> {
+  async saveAnswer(answer: string, toolCalls: TurnToolCall[] = []): Promise<void> {
     const lastMessage = this.messages[this.messages.length - 1];
     if (!lastMessage || lastMessage.answer !== null) {
       return;
     }
 
     lastMessage.answer = answer;
+    lastMessage.toolDigest = buildToolDigest(toolCalls);
     lastMessage.summary = await this.generateSummary(lastMessage.query, answer);
   }
 
@@ -110,9 +148,13 @@ Generate a brief 1-2 sentence summary of this answer.`;
 
     return recentMessages.flatMap((message, index) => {
       const isRecentTurn = index >= recentMessages.length - FULL_ANSWER_TURNS;
-      const assistantContent = isRecentTurn
+      const baseContent = isRecentTurn
         ? message.answer
         : (message.summary ?? message.answer);
+      // Recent turns also carry the tool results behind the answer.
+      const assistantContent = isRecentTurn && message.toolDigest
+        ? `${baseContent ?? ''}\n\n[Tool results retrieved for this answer — not shown to the user]\n${message.toolDigest}`
+        : baseContent;
 
       return [
         new HumanMessage(message.query),

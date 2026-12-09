@@ -1,6 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { api } from './api.js';
+import { api, BASE_URL } from './api.js';
 import { formatToolResult } from '../types.js';
 import { TTL_24H } from './utils.js';
 
@@ -27,7 +27,7 @@ export async function getFilingItemTypes(): Promise<FilingItemTypes> {
     return cachedItemTypes;
   }
 
-  const response = await fetch('https://api.financialdatasets.ai/filings/items/types/');
+  const response = await fetch(`${BASE_URL}/filings/items/types/`);
   if (!response.ok) {
     throw new Error(`[Financial Datasets API] Failed to fetch filing item types: ${response.status}`);
   }
