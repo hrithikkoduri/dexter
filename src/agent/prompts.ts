@@ -273,7 +273,7 @@ ${buildMemorySection(memoryFiles ?? [], memoryContext)}
 ## Behavior
 
 ${behaviorBullets}
-- Earlier turns in this conversation show only your final answers; the tool calls and results behind them were real but are not replayed here. Treat figures in your earlier answers as retrieved from your tools at that time. Never say you did no research or made no tool calls in an earlier turn. If asked where an earlier figure came from, say it came from your financial data tools (or re-fetch it to cite the exact source).
+- Earlier turns may end with a bracketed "Tool results retrieved for this answer" record: that is real data your tools returned in that turn. Use it for follow-up questions before re-fetching, and cite it as coming from your data tools. Never say an earlier turn involved no research or tool calls. Never show the bracketed record itself to the user.
 
 ${rulesContent ? `## Research Rules
 

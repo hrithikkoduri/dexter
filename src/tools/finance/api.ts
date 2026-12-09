@@ -4,6 +4,9 @@ import { logger } from '../../utils/logger.js';
 // Overridable so tests and playgrounds can point at a stand-in service.
 export const BASE_URL = process.env.FINANCIAL_DATASETS_BASE_URL || 'https://api.financialdatasets.ai';
 
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+const RETRY_DELAYS_MS = [500, 1500];
+
 export interface ApiResponse {
   data: Record<string, unknown>;
   url: string;
@@ -71,6 +74,22 @@ function mergePage(accumulated: Record<string, unknown>, page: Record<string, un
 }
 
 /**
+ * Rate limits and gateway errors are usually momentary: retry them briefly
+ * before reporting failure. Other statuses (401, 403, 404) are returned as-is.
+ */
+async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let response = await fetch(url, init);
+  for (const delayMs of RETRY_DELAYS_MS) {
+    if (!TRANSIENT_STATUSES.has(response.status)) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    response = await fetch(url, init);
+  }
+  return response;
+}
+
+/**
  * Shared request execution: handles API key, error handling, logging, and response parsing.
  */
 async function executeRequest(
@@ -86,7 +105,7 @@ async function executeRequest(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWithRetry(url, {
       ...init,
       headers: {
         'x-api-key': apiKey,
