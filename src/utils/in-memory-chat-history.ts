@@ -1,5 +1,6 @@
 import { HumanMessage, AIMessage, type BaseMessage } from '@langchain/core/messages';
-import { callLlm, DEFAULT_MODEL } from '../model/llm.js';
+import { callLlm, DEFAULT_MODEL, getFastModel } from '../model/llm.js';
+import { resolveProvider } from '../providers.js';
 
 const DEFAULT_HISTORY_LIMIT = 10;
 const FULL_ANSWER_TURNS = 3;
@@ -90,7 +91,8 @@ Generate a brief 1-2 sentence summary of this answer.`;
     try {
       const { response } = await callLlm(prompt, {
         systemPrompt: MESSAGE_SUMMARY_SYSTEM_PROMPT,
-        model: this.model,
+        // A 1-2 sentence summary doesn't need the main model.
+        model: getFastModel(resolveProvider(this.model).id, this.model),
       });
       return typeof response === 'string' ? response.trim() : String(response).trim();
     } catch {

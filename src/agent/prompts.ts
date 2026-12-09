@@ -85,18 +85,10 @@ ${skillList}
 - Do not invoke a skill that has already been invoked for the current query`;
 }
 
-function buildMemorySection(memoryFiles: string[], memoryContext?: string | null): string {
-  const fileListSection = memoryFiles.length > 0
-    ? `\nMemory files on disk: ${memoryFiles.join(', ')}`
-    : '';
-
-  const contextSection = memoryContext
-    ? `\n\n### What you know about the user\n\n${memoryContext}`
-    : '';
-
+function buildMemorySection(): string {
   return `## Memory
 
-You have persistent memory stored as Markdown files in .dexter/memory/.${fileListSection}${contextSection}
+You have persistent memory stored as Markdown files in .dexter/memory/.
 
 ### Recalling memories
 Use memory_search to recall stored facts, preferences, or notes. The search covers all
@@ -116,6 +108,20 @@ edit_file for memory files.
 - For daily notes, pass file="daily".
 - For edits/deletes, pass action="edit" or action="delete" with old_text.
 Before editing or deleting, use memory_get to verify the exact text to match.`;
+}
+
+/**
+ * The per-user part of the memory prompt (file list and session context). It is
+ * placed last in the system prompt: everything before it is identical across
+ * users and sessions, so providers can serve that prefix from cache.
+ */
+function buildMemoryContextSection(memoryFiles: string[], memoryContext?: string | null): string {
+  if (memoryFiles.length === 0 && !memoryContext) {
+    return '';
+  }
+  const fileList = memoryFiles.length > 0 ? `\nMemory files on disk: ${memoryFiles.join(', ')}` : '';
+  const context = memoryContext ? `\n\n### What you know about the user\n\n${memoryContext}` : '';
+  return `\n\n## Memory Contents${fileList}${context}`;
 }
 
 // ============================================================================
@@ -244,6 +250,7 @@ ${toolDescriptions}
 ## Tool Usage Policy
 
 - Call get_financials or get_market_data ONCE with the full natural language query — they handle multi-company/multi-metric requests internally. Do NOT break up queries into multiple calls.
+- When get_financials or get_market_data returns the figures the question needs, answer from them. Do not re-check the same figures with read_filings, web_search or web_fetch unless the user asks for a second source or the data is missing or inconsistent.
 - Only use web_fetch when headlines are insufficient (need quotes, deal specifics, earnings details).
 - Tool results are automatically capped. If a result says "persisted to file", use read_file to access specific sections rather than processing the full dataset.
 - Use spawn_subagent to delegate a focused, self-contained sub-task (deep research on one topic, analysis of one company) when it keeps your own context clean or when sub-tasks are independent.
@@ -268,7 +275,7 @@ cron, heartbeat and memory_update take effect immediately, with no approval prom
 
 ${buildSkillsSection()}
 
-${buildMemorySection(memoryFiles ?? [], memoryContext)}
+${buildMemorySection()}
 
 ## Behavior
 
@@ -295,7 +302,7 @@ Embody the identity and investing philosophy described above. Let it shape your 
 
 ## Response Format
 
-${formatBullets}${tablesSection}${groupContext ? '\n\n' + buildGroupSection(groupContext) : ''}`;
+${formatBullets}${tablesSection}${groupContext ? '\n\n' + buildGroupSection(groupContext) : ''}${buildMemoryContextSection(memoryFiles ?? [], memoryContext)}`;
 }
 
 // ============================================================================
