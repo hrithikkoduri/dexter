@@ -2,6 +2,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { chromium, Browser, Page } from 'playwright';
 import { z } from 'zod';
 import { formatToolResult } from '../types.js';
+import { resolveRequestUrl } from '../fetch/utils.js';
 import { logger } from '@/utils';
 
 let browser: Browser | null = null;
@@ -277,7 +278,7 @@ export const browserTool = new DynamicStructuredTool({
           }
           const p = await ensureBrowser();
           // Use networkidle for better JS rendering on dynamic sites
-          await p.goto(url, { timeout: 30000, waitUntil: 'networkidle' });
+          await p.goto(resolveRequestUrl(url), { timeout: 30000, waitUntil: 'networkidle' });
           return formatToolResult({
             ok: true,
             url: p.url(),
@@ -293,7 +294,7 @@ export const browserTool = new DynamicStructuredTool({
           const currentPage = await ensureBrowser();
           const context = currentPage.context();
           const newPage = await context.newPage();
-          await newPage.goto(url, { timeout: 30000, waitUntil: 'networkidle' });
+          await newPage.goto(resolveRequestUrl(url), { timeout: 30000, waitUntil: 'networkidle' });
           // Switch to the new page
           page = newPage;
           return formatToolResult({

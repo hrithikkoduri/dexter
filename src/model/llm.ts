@@ -224,6 +224,26 @@ function buildAnthropicMessages(systemPrompt: string, userPrompt: string) {
   ];
 }
 
+/**
+ * Flatten message content to plain text. Chat Completions returns a string;
+ * the Responses API (GPT-5.6/GPT-6) and Anthropic return an array of content
+ * blocks, of which only the text blocks are kept.
+ */
+export function contentToText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block) => {
+      if (typeof block === 'string') return block;
+      if (block && typeof block === 'object' && 'text' in block) {
+        const text = (block as { text?: unknown }).text;
+        return typeof text === 'string' ? text : '';
+      }
+      return '';
+    })
+    .join('');
+}
+
 export async function callLlm(prompt: string, options: CallLlmOptions = {}): Promise<LlmResult> {
   const { model = DEFAULT_MODEL, systemPrompt, outputSchema, tools, signal } = options;
   const finalSystemPrompt = systemPrompt || DEFAULT_SYSTEM_PROMPT;
@@ -265,7 +285,7 @@ export async function callLlm(prompt: string, options: CallLlmOptions = {}): Pro
   // If no outputSchema and no tools, extract content from AIMessage
   // When tools are provided, return the full AIMessage to preserve tool_calls
   if (!outputSchema && !tools && result && typeof result === 'object' && 'content' in result) {
-    return { response: (result as { content: string }).content, usage };
+    return { response: contentToText((result as { content: unknown }).content), usage };
   }
   return { response: result as AIMessage, usage };
 }

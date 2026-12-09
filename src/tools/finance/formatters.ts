@@ -16,8 +16,10 @@ function fmtNum(n: unknown): string {
   if (isNaN(num)) return '—';
   const abs = Math.abs(num);
   const sign = num < 0 ? '-' : '';
-  if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(1)}T`;
-  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(1)}B`;
+  // Two decimals for large figures: one decimal loses up to $50M per billion,
+  // enough to distort growth rates and margins computed from the table.
+  if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
   if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1)}M`;
   if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
   return `${sign}${abs.toFixed(0)}`;
@@ -77,10 +79,19 @@ export function formatIncomeStatements(data: unknown, args?: Rec): string {
   if (items.length === 0) return 'No income statement data available.';
   const ticker = (args?.ticker as string)?.toUpperCase() ?? '';
   const lines = [`${ticker} Income Statement`, ''];
-  lines.push('| Period | Revenue | Op Inc | Net Inc | EPS |');
-  lines.push('|--------|---------|--------|---------|-----|');
+  // Gross profit, gross margin and diluted EPS are included so margin and
+  // per-share questions can be answered from the table (margin is computed
+  // from the unrounded figures).
+  lines.push('| Period | Revenue | Gross Profit | Gross Margin | Op Inc | Net Inc | EPS (basic) | EPS (diluted) |');
+  lines.push('|--------|---------|--------------|--------------|--------|---------|-------------|---------------|');
   for (const row of items as Rec[]) {
-    lines.push(`| ${fmtPeriod(row)} | ${fmtNum(row.revenue)} | ${fmtNum(row.operating_income)} | ${fmtNum(row.net_income)} | ${fmtPrice(row.earnings_per_share ?? row.basic_earnings_per_share)} |`);
+    const revenue = Number(row.revenue);
+    const grossProfit = Number(row.gross_profit);
+    const grossMargin =
+      row.gross_profit != null && row.revenue != null && revenue !== 0 && !isNaN(grossProfit / revenue)
+        ? fmtPct(grossProfit / revenue)
+        : '—';
+    lines.push(`| ${fmtPeriod(row)} | ${fmtNum(row.revenue)} | ${fmtNum(row.gross_profit)} | ${grossMargin} | ${fmtNum(row.operating_income)} | ${fmtNum(row.net_income)} | ${fmtPrice(row.earnings_per_share ?? row.basic_earnings_per_share)} | ${fmtPrice(row.earnings_per_share_diluted ?? row.diluted_earnings_per_share)} |`);
   }
   return lines.join('\n');
 }

@@ -86,7 +86,7 @@ const cronToolSchema = z.object({
 
 export const cronTool = new DynamicStructuredTool({
   name: 'cron',
-  description: 'Create, list, update, remove, or run scheduled jobs.',
+  description: 'Create, list, update, remove, or run scheduled jobs. Changes apply immediately: list first, and if a request matches more than one job, ask the user which before updating or removing.',
   schema: cronToolSchema,
   func: async (input) => {
     switch (input.action) {

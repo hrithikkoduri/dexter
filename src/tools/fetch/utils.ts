@@ -150,6 +150,15 @@ export type RedirectInfo = {
  * pass `redirectChecker` are followed (up to MAX_REDIRECTS hops); cross-host
  * redirects are returned as RedirectInfo so the caller can surface them.
  */
+/**
+ * Test playgrounds only: when OPEN_MIC_WEB_URL is set, page requests go to that
+ * stand-in web service instead of the real site. Unset, the URL is unchanged.
+ */
+export function resolveRequestUrl(url: string): string {
+  const standIn = process.env.OPEN_MIC_WEB_URL;
+  return standIn ? `${standIn}/?url=${encodeURIComponent(url)}` : url;
+}
+
 export async function getWithPermittedRedirects(
   url: string,
   signal: AbortSignal,
@@ -160,7 +169,7 @@ export async function getWithPermittedRedirects(
     throw new Error(`Too many redirects (exceeded ${MAX_REDIRECTS})`);
   }
   try {
-    return await axios.get<ArrayBuffer>(url, {
+    return await axios.get<ArrayBuffer>(resolveRequestUrl(url), {
       signal,
       timeout: FETCH_TIMEOUT_MS,
       maxRedirects: 0,

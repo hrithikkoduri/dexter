@@ -1,7 +1,8 @@
 import { readCache, writeCache, describeRequest } from '../../utils/cache.js';
 import { logger } from '../../utils/logger.js';
 
-const BASE_URL = 'https://api.financialdatasets.ai';
+// Overridable so tests and playgrounds can point at a stand-in service.
+export const BASE_URL = process.env.FINANCIAL_DATASETS_BASE_URL || 'https://api.financialdatasets.ai';
 
 export interface ApiResponse {
   data: Record<string, unknown>;
